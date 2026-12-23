@@ -113,37 +113,6 @@ var PROJECTS = {
                     3,
                     4,
                     5
-                ],
-                styles: [
-                    {
-                        'id': 'ct_25k-fill',
-                        'source': 'ct_25k',
-                        'type': 'fill',
-                        'layout': {},
-                        'paint': {
-                            'fill-opacity': 0.9
-                        }
-                    },
-                    {
-                        'id': 'ct_25k-border',
-                        'source': 'ct_25k',
-                        'type': 'line',
-                        'layout': {},
-                        'paint': {
-                            'line-color': '#050505',
-                            'line-width': 0.5
-                        }
-                    },
-                    {
-                        'id': 'ct_25k-text',
-                        'source': 'ct_25k',
-                        "type": "symbol",
-                        "maxzoom": 10,
-                        'layout': {
-                            'text-field': ['to-string', ['get', 'identificador']]
-                        },
-                        'paint': {}
-                    }
                 ]
             },
 
@@ -158,37 +127,6 @@ var PROJECTS = {
                     3,
                     4,
                     5
-                ],
-                styles: [
-                    {
-                        'id': 'ct_50k-fill',
-                        'source': 'ct_50k',
-                        'type': 'fill',
-                        'layout': {},
-                        'paint': {
-                            'fill-opacity': 0.9
-                        }
-                    },
-                    {
-                        'id': 'ct_50k-border',
-                        'source': 'ct_50k',
-                        'type': 'line',
-                        'layout': {},
-                        'paint': {
-                            'line-color': '#050505',
-                            'line-width': 0.5
-                        }
-                    },
-                    {
-                        'id': 'ct_50k-text',
-                        'source': 'ct_50k',
-                        "type": "symbol",
-                        "maxzoom": 10,
-                        'layout': {
-                            'text-field': ['to-string', ['get', 'identificador']]
-                        },
-                        'paint': {}
-                    }
                 ]
             },
 
@@ -203,37 +141,6 @@ var PROJECTS = {
                     3,
                     4,
                     5
-                ],
-                styles: [
-                    {
-                        'id': 'co_25k-fill',
-                        'source': 'co_25k',
-                        'type': 'fill',
-                        'layout': {},
-                        'paint': {
-                            'fill-opacity': 0.9
-                        }
-                    },
-                    {
-                        'id': 'co_25k-border',
-                        'source': 'co_25k',
-                        'type': 'line',
-                        'layout': {},
-                        'paint': {
-                            'line-color': '#050505',
-                            'line-width': 0.5
-                        }
-                    },
-                    {
-                        'id': 'co_25k-text',
-                        'source': 'co_25k',
-                        "type": "symbol",
-                        "maxzoom": 10,
-                        'layout': {
-                            'text-field': ['to-string', ['get', 'identificador']]
-                        },
-                        'paint': {}
-                    }
                 ]
             },
 
@@ -248,37 +155,6 @@ var PROJECTS = {
                     3,
                     4,
                     5
-                ],
-                styles: [
-                    {
-                        'id': 'co_50k-fill',
-                        'source': 'co_50k',
-                        'type': 'fill',
-                        'layout': {},
-                        'paint': {
-                            'fill-opacity': 0.9
-                        }
-                    },
-                    {
-                        'id': 'co_50k-border',
-                        'source': 'co_50k',
-                        'type': 'line',
-                        'layout': {},
-                        'paint': {
-                            'line-color': '#050505',
-                            'line-width': 0.5
-                        }
-                    },
-                    {
-                        'id': 'co_50k-text',
-                        'source': 'co_50k',
-                        "type": "symbol",
-                        "maxzoom": 10,
-                        'layout': {
-                            'text-field': ['to-string', ['get', 'identificador']]
-                        },
-                        'paint': {}
-                    }
                 ]
             },
 
@@ -293,37 +169,6 @@ var PROJECTS = {
                     3,
                     4,
                     5
-                ],
-                styles: [
-                    {
-                        'id': 'co_10k-fill',
-                        'source': 'co_10k',
-                        'type': 'fill',
-                        'layout': {},
-                        'paint': {
-                            'fill-opacity': 0.9
-                        }
-                    },
-                    {
-                        'id': 'co_10k-border',
-                        'source': 'co_10k',
-                        'type': 'line',
-                        'layout': {},
-                        'paint': {
-                            'line-color': '#050505',
-                            'line-width': 0.5
-                        }
-                    },
-                    {
-                        'id': 'co_10k-text',
-                        'source': 'co_10k',
-                        "type": "symbol",
-                        "maxzoom": 10,
-                        'layout': {
-                            'text-field': ['to-string', ['get', 'identificador']]
-                        },
-                        'paint': {}
-                    }
                 ]
             },
 
@@ -338,37 +183,6 @@ var PROJECTS = {
                     3,
                     4,
                     5
-                ],
-                styles: [
-                    {
-                        'id': 'combater-fill',
-                        'source': 'combater',
-                        'type': 'fill',
-                        'layout': {},
-                        'paint': {
-                            'fill-opacity': 0.9
-                        }
-                    },
-                    {
-                        'id': 'combater-border',
-                        'source': 'combater',
-                        'type': 'line',
-                        'layout': {},
-                        'paint': {
-                            'line-color': '#050505',
-                            'line-width': 0.5
-                        }
-                    },
-                    {
-                        'id': 'combater-text',
-                        'source': 'combater',
-                        "type": "symbol",
-                        "maxzoom": 10,
-                        'layout': {
-                            'text-field': ['to-string', ['get', 'identificador']]
-                        },
-                        'paint': {}
-                    }
                 ]
             },
 
@@ -383,37 +197,6 @@ var PROJECTS = {
                     3,
                     4,
                     5
-                ],
-                styles: [
-                    {
-                        'id': 'ct_25k_especial-fill',
-                        'source': 'ct_25k_especial',
-                        'type': 'fill',
-                        'layout': {},
-                        'paint': {
-                            'fill-opacity': 0.9
-                        }
-                    },
-                    {
-                        'id': 'ct_25k_especial-border',
-                        'source': 'ct_25k_especial',
-                        'type': 'line',
-                        'layout': {},
-                        'paint': {
-                            'line-color': '#050505',
-                            'line-width': 0.5
-                        }
-                    },
-                    {
-                        'id': 'ct_25k_especial-text',
-                        'source': 'ct_25k_especial',
-                        "type": "symbol",
-                        "maxzoom": 10,
-                        'layout': {
-                            'text-field': ['to-string', ['get', 'identificador']]
-                        },
-                        'paint': {}
-                    }
                 ]
             }
         ]

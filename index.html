@@ -1,68 +1,66 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
 
 <head>
     <meta charset="utf-8">
-    <title>Projetos</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>Projetos | 1º CGEO</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Andamento da produção cartográfica do 1º Centro de Geoinformação, folha a folha.">
+    <meta name="theme-color" content="#0b5d55">
+    <meta property="og:title" content="Projetos | 1º CGEO">
+    <meta property="og:description" content="Andamento da produção cartográfica do 1º Centro de Geoinformação, folha a folha.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://1cgeo.github.io/projetos/">
+    <link rel="icon" href="./images/favicon.png" type="image/png">
 
-    <script src="https://unpkg.com/maplibre-gl@1.15.2/dist/maplibre-gl.js"></script>
-    <link href="https://unpkg.com/maplibre-gl@1.15.2/dist/maplibre-gl.css" rel="stylesheet" />
-    <link rel="stylesheet" href="https://unpkg.com/swiper@7/swiper-bundle.min.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-    <link href="./css/styles.css" rel="stylesheet" />
-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/geojson-extent@0.3.2/geojson-extent.min.js"></script>
-    <script src="./js/setup.js"></script>
+    <!-- o painel aparece sem esperar o mapa: a biblioteca entra por fora, pedida cedo -->
+    <link rel="preconnect" href="https://api.maptiler.com" crossorigin>
+    <link rel="preload" as="fetch" crossorigin href="https://api.maptiler.com/maps/dataviz-light/style.json?key=tLpO7P2cZG0MPIqHCFYJ">
+    <link rel="preload" as="script" href="./vendor/maplibre-gl-4.7.1.js">
+    <link rel="modulepreload" href="./js/nucleo.js">
+
+    <link rel="stylesheet" href="./vendor/maplibre-gl-4.7.1.css">
+    <link rel="stylesheet" href="./css/nucleo.css">
+    <link rel="stylesheet" href="./css/site.css">
+
+    <script defer src="./js/setup.js"></script>
+    <script type="module" src="./js/main.js"></script>
 </head>
 
-
-<div id="loader" class="loader">
-    <div class="duo duo1">
-        <div class="dot dot-a"></div>
-        <div class="dot dot-b"></div>
-    </div>
-    <div class="duo duo2">
-        <div class="dot dot-a"></div>
-        <div class="dot dot-b"></div>
-    </div>
-</div>
-
 <body>
-    <div class="module">
-        <div id="map" class="main module__item_map">
-            <button id="legend-icon" class="btn"><i class="fa fa-commenting" aria-hidden="true"></i></button>
-            <div id="legend-modal" class="modal">
-                <div class="modal-content">
-                    <span class="close">&times;</span>
-                    <div id="modal-text">
-                    </div>
-                </div>
+    <button type="button" id="pula" class="botao pula">Pular para a busca</button>
+    <main class="site">
+        <section class="quadro-mapa" aria-label="Mapa">
+            <div id="mapa"></div>
+            <button type="button" id="ampliar" class="botao">Ampliar mapa</button>
+        </section>
 
-            </div>
-            <div id='legend' class='map-overlay'></div>
-        </div>
-        <div class="module_info">
-            <div id="info" class="module__item_info">
-                <div class="swiper swiper-app">
-                    <div id="slides-content" class="swiper-wrapper">
-    
-                    </div>
-                    <div class="swiper-button-next"></div>
-                    <div class="swiper-button-prev"></div>
+        <aside id="painel" aria-label="Projetos">
+            <header class="topo">
+                <img src="./images/om-240.webp" width="34" height="48" alt="">
+                <div class="topo-nome">
+                    <p class="orgao">1º Centro de Geoinformação</p>
+                    <h1>Projetos</h1>
                 </div>
+                <nav class="sites" aria-label="Sites do 1º CGEO">
+                    <a href="https://1cgeo.github.io/produtos/">Produtos</a>
+                    <a href="./" aria-current="page">Projetos</a>
+                </nav>
+            </header>
+            <div id="busca" class="busca" role="search"></div>
+            <div id="conteudo" tabindex="-1">
+                <noscript>Este site precisa de JavaScript para mostrar o mapa e as listas.</noscript>
             </div>
-            <div class="module__item_sumary-button">
-                <div class="append-buttons">
-                    <a href="#" id="play-button">Iniciar/Pausar Apresentação</a>
-                    <a href="#" id="summary-button">Sumário</a>
-                </div>
+            <div id="controles" class="controles">
+                <button type="button" id="anterior" class="botao botao-seta" aria-label="Lote anterior">‹</button>
+                <span id="posicao"></span>
+                <button type="button" id="proximo" class="botao botao-seta" aria-label="Próximo lote">›</button>
+                <button type="button" id="apresentar" class="botao">Apresentar</button>
             </div>
-        </div>
-    </div>
-    <script src="https://unpkg.com/swiper@7/swiper-bundle.min.js"></script>
-    <script src="./js/main.js"></script>
-
+        </aside>
+    </main>
+    <div id="avisos" role="status"></div>
+    <p id="anuncio" class="so-leitor" role="status"></p>
 </body>
 
 </html>

@@ -1,0 +1,62 @@
+/* Próprio do site de Projetos. O comum aos dois sites está em css/nucleo.css */
+
+.busca { min-height: 54px; }
+.busca-nada a { white-space: nowrap; }
+.achado-lote { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-2); font-size: 13px; }
+.busca-lista strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.busca-lista .lado { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- barra por etapa ---------- */
+
+/* o contorno separa as etapas: há cores do SAP quase brancas */
+.barra {
+  display: flex; height: 24px; overflow: hidden; border: 1px solid rgba(18, 48, 45, .6); border-radius: 3px;
+  background: var(--fundo-2);
+}
+.barra > span { flex: 1 1 0; min-width: 4px; }
+.barra > span + span { border-left: 1px solid rgba(18, 48, 45, .6); }
+.barra-mini { height: 12px; }
+.carregando-barra { border-color: var(--traco); }
+
+.total { font-size: 16px; line-height: 1.3; }
+.total strong { font-size: 26px; font-variant-numeric: tabular-nums; }
+.geral, .andamento { display: grid; gap: 12px; }
+.nota { font-size: 13.5px; color: var(--tinta-2); }
+.nota .botao-texto { padding: 0; }
+
+/* ---------- página inicial ---------- */
+
+.inicio { display: grid; gap: 26px; }
+.inicio h2 { font-size: 21px; line-height: 1.2; }
+.projeto h3 { font-size: 17px; line-height: 1.3; }
+.projeto > p { margin-top: 2px; font-size: 14px; color: var(--tinta-2); }
+.linhas { margin-top: 10px; border-top: 1px solid var(--traco); }
+.linhas li { border-bottom: 1px solid var(--traco); }
+
+/* a coluna do número tem largura fixa: as barras ficam alinhadas e nada anda quando ele chega */
+.linha-lote {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(13em, auto); gap: 5px 12px; align-items: center;
+  padding: 10px 6px; color: var(--tinta); text-decoration: none; font-size: 13.5px;
+}
+.linha-lote:hover { background: var(--marca-clara); }
+.linha-nome { grid-column: 1 / -1; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--marca); }
+.linha-lote:hover .linha-nome { text-decoration: underline; text-underline-offset: 2px; }
+.linha-valor { text-align: right; white-space: nowrap; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.falhou .barra { visibility: hidden; }
+.falhou .linha-valor { color: var(--alerta); }
+
+/* ---------- cartão da folha ---------- */
+
+.cartao .cartao-etapa { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; color: var(--tinta); font-weight: 600; }
+
+/* ---------- apresentação ---------- */
+
+.apresentando .barra { height: clamp(24px, 2.6vw, 44px); }
+.apresentando .total { font-size: clamp(16px, 1.4vw, 24px); }
+.apresentando .total strong { font-size: clamp(26px, 2.8vw, 52px); }
+
+@media (max-width: 860px) {
+  .inicio { gap: 20px; }
+  .inicio h2 { font-size: 18px; }
+  .linha-lote { padding: 12px 4px; }
+}

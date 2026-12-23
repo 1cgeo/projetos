@@ -1,610 +1,376 @@
-const map = new maplibregl.Map({
-    container: 'map',
-    style: 'https://api.maptiler.com/maps/streets/style.json?key=tLpO7P2cZG0MPIqHCFYJ',
-    ...INIT_ZOOM
+// O que é próprio do site de Projetos: andamento por etapa, página inicial e busca
+// de folha. O mapa, as rotas e a apresentação estão em js/nucleo.js, e os lotes e
+// as etapas em js/setup.js (script clássico, cujas globais o módulo enxerga).
+/* global SUBTITLE_STATES, INIT_ZOOM, PROJECTS */
 
-});
+import {
+    camadaDeTexto, carregaLote, cria, enderecoDe, estado, extensao, iniciaSite, navega, nomeDaFolha, numero, plural
+} from './nucleo.js'
 
-var activeSubtitle = null;
-var activeSubtitleCount = null;
-var autoplay = false
-var presentationDelay = 5 * 1000
+const SITE_DE_PRODUTOS = 'https://1cgeo.github.io/produtos/'
+const COR_DESCONHECIDA = '#AAAAAA'
+const SEM_ETAPA = 'Etapa não informada'
+const MAXIMO_NA_BUSCA = 8
 
-loadLegend = (legend, legendCount) => {
-    if (!legend || legend.length == 0) return
-    var layers = legend.filter((value, index) => { return (index % 2) == 0 });
-    var colors = legend.filter((value, index) => { return (index % 2) != 0 });
-    let legendEl = document.getElementById('legend');
-    legendEl.style.height = `${layers.length * 18}px`
-    legendEl.style.display = 'block'
-    legendEl.innerHTML = ''
-    for (i = 0; i < layers.length; i++) {
-        var layer = layers[i];
-        var color = colors[i];
-        var item = document.createElement('div');
-        var key = document.createElement('span');
-        key.className = 'legend-key';
-        key.style.backgroundColor = color;
+const etapaPorId = new Map(SUBTITLE_STATES.map(e => [e.id, e]))
+const etapaPorNome = new Map(SUBTITLE_STATES.map(e => [e.name, e]))
+const ULTIMA_ETAPA = etapaPorId.get(5).name // Disseminação
 
-        var value = document.createElement('span');
-        value.className = 'legend-value';
-        let count = legendCount[layer] ? legendCount[layer] : 0
-        value.innerHTML = `${layer} (${count})`;
-        item.appendChild(key);
-        item.appendChild(value);
-        legendEl.appendChild(item);
-    }
-}
+const tituloDoLote = (lote) => lote.subtitulo || lote.titulo
+const nomeDaEtapa = (props) => props.situacao || SEM_ETAPA
+const corDaEtapa = (nome) => etapaPorNome.get(nome)?.color ?? COR_DESCONHECIDA
 
-showModalLegend = (legend, legendCount) => {
-    var layers = legend.filter((value, index) => { return (index % 2) == 0 });
-    var colors = legend.filter((value, index) => { return (index % 2) != 0 });
-    const legendEl = document.getElementById('modal-text');
-    legendEl.style.height = `${layers.length * 22}px`
-    legendEl.innerHTML = ''
-    for (i = 0; i < layers.length; i++) {
-        var layer = layers[i];
-        var color = colors[i];
-        var item = document.createElement('div');
-        var key = document.createElement('span');
-        key.className = 'legend-key';
-        key.style.backgroundColor = color;
-        var value = document.createElement('span');
-        value.className = 'legend-value';
-        let count = legendCount[layer] ? legendCount[layer] : 0
-        value.innerHTML = `${layer} (${count})`;
-        item.appendChild(key);
-        item.appendChild(value);
-        legendEl.appendChild(item);
-    }
+/* ---------- contagem por etapa ---------- */
 
-}
-
-loadGeoJSON = (loteName, styles) => {
-    return fetch(`data/${loteName}.geojson`
-        , {
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            }
+const contaEtapas = (listaDeDados) => {
+    const contagem = new Map()
+    for (const dados of listaDeDados) {
+        for (const { properties } of dados.features) {
+            const nome = nomeDaEtapa(properties)
+            contagem.set(nome, (contagem.get(nome) || 0) + 1)
         }
-    )
-        .then(function (response) {
-            return response.json();
+    }
+    return contagem
+}
+
+/** Etapas na ordem da legenda. A que só existe no dado entra no fim, para não sumir em silêncio. */
+const etapasEmOrdem = (legenda, contagem) => {
+    const previstas = legenda.map(id => etapaPorId.get(Number(id))?.name).filter(Boolean)
+    return [...new Set([...previstas, ...contagem.keys()])]
+        .map(nome => ({ nome, cor: corDaEtapa(nome), folhas: contagem.get(nome) || 0 }))
+}
+
+/** Junta as legendas dos lotes sem perder a ordem de produção de nenhuma. */
+const legendaGeral = (lotes) => {
+    const ordem = []
+    for (const { legenda } of lotes) {
+        legenda.forEach((id, i) => {
+            if (ordem.includes(id)) return
+            const seguinte = legenda.slice(i + 1).find(outro => ordem.includes(outro))
+            ordem.splice(seguinte === undefined ? ordem.length : ordem.indexOf(seguinte), 0, id)
         })
-        .then(async function (geoJson) {
-            const extent = geojsonExtent(geoJson)
-            map.fitBounds([
-                [extent[0] - 1, extent[1] - 1],
-                [extent[2] + 1, extent[3] + 1]
-            ])
-            map.addSource(loteName, {
-                "type": "geojson",
-                "data": geoJson
-            })
-            for (let style of styles) {
-                map.addLayer(style)
-            }
-        });
-
+    }
+    return ordem
 }
 
-const getButtonProps = (active) => {
+/* ---------- barra e legenda ---------- */
+
+const chaveDeCor = (cor) => cria('span', { class: 'chave', estilo: { 'background-color': cor }, 'aria-hidden': 'true' })
+
+const barra = (classe = '') => cria('span', { class: `barra carregando-barra ${classe}`, role: 'img', 'aria-label': 'Carregando o andamento' })
+
+const encheBarra = (el, etapas) => {
+    const comFolhas = etapas.filter(e => e.folhas)
+    el.classList.remove('carregando-barra')
+    el.setAttribute('aria-label', comFolhas.length
+        ? `Folhas por etapa: ${comFolhas.map(e => `${e.nome}, ${numero(e.folhas)}`).join('; ')}`
+        : 'Nenhuma folha')
+    el.replaceChildren(...comFolhas.map(e => cria('span', {
+        title: `${e.nome}: ${numero(e.folhas)}`, estilo: { 'flex-grow': e.folhas, 'background-color': e.cor }
+    })))
+}
+
+const itensDaLegenda = (etapas, carregando = false) => etapas.map(e =>
+    cria('li', { class: !carregando && !e.folhas ? 'vazio' : undefined },
+        chaveDeCor(e.cor), cria('span', {}, e.nome),
+        cria('span', { class: 'valor' }, carregando ? '…' : numero(e.folhas))))
+
+/* ---------- página inicial ---------- */
+
+const linhaDoLote = (lote) => {
+    const minibarra = barra('barra-mini')
+    const texto = cria('span', { class: 'linha-valor' }, '…')
+    const el = cria('li', {}, cria('a', { class: 'linha-lote', href: enderecoDe(lote) },
+        cria('span', { class: 'linha-nome' }, tituloDoLote(lote)), minibarra, texto))
     return {
-        'text': active ? 'Pausar Apresentação' : 'Iniciar Apresentação',
-        'color': active ? '#E0E0E0' : ''
-    }
-}
-
-setCurrentChapter = async (currentSlideId) => {
-    let projectSettings = getProjectSettings()
-    let projectName = currentSlideId.split(getSeperatorId())[0]
-    let loteName = currentSlideId.split(getSeperatorId())[1]
-    let loteSettings = projectSettings[projectName].lotes.find(item => item.name == loteName)
-
-    await loadGeoJSON(loteName, loteSettings.styles)
-    activeSubtitle = loteSettings.legend
-    activeSubtitleCount = loteSettings.legendCount
-    if (!mobileScreen()) {
-        loadLegend(activeSubtitle, activeSubtitleCount)
-    }
-
-}
-
-unsetChapter = () => {
-    let projectSettings = getProjectSettings()
-    for (let projectName in projectSettings) {
-        for (let lote of projectSettings[projectName].lotes) {
-            for (let style of lote.styles) {
-                if (map.getLayer(style.id)) { // Verifica se a camada existe
-                    map.removeLayer(style.id);
-                }
-            }
-            if (map.getSource(lote.name)) { // Verifica se a fonte existe
-                map.removeSource(lote.name);
-            }
+        el,
+        mostra: (dados) => {
+            const contagem = contaEtapas([dados])
+            el.classList.remove('falhou')
+            encheBarra(minibarra, etapasEmOrdem(lote.legenda, contagem))
+            texto.textContent = `${numero(contagem.get(ULTIMA_ETAPA) || 0)} de ${numero(dados.features.length)} em disseminação`
+        },
+        falha: () => {
+            el.classList.add('falhou')
+            minibarra.setAttribute('aria-label', 'Andamento indisponível')
+            texto.textContent = 'não carregou'
         }
     }
-    const legend = document.getElementById('legend');
-    legend.style.display = 'none'
 }
 
-
-hasSlideData = (projectName, loteName) => {
-    let projectSettings = getProjectSettings()
-    if (!Object.keys(projectSettings).includes(projectName)) return
-    return projectSettings[projectName].lotes.find(item => item.name == loteName)
+const listaDeLotes = (linhas) => {
+    const projetos = new Map()
+    estado.lotes.forEach((lote, i) => {
+        if (!projetos.has(lote.projeto)) projetos.set(lote.projeto, { lote, itens: [] })
+        projetos.get(lote.projeto).itens.push(linhas[i].el)
+    })
+    return [...projetos.values()].map(({ lote, itens }) => cria('section', { class: 'projeto' },
+        cria('h3', {}, lote.titulo),
+        lote.descricaoProjeto && cria('p', {}, lote.descricaoProjeto),
+        cria('ul', { class: 'linhas' }, itens)))
 }
 
-function plugin({ swiper, extendParams, on }) {
-    extendParams({
-        debugger: false,
-    });
+const paginaInicial = () => {
+    const { lotes } = estado
+    const legenda = legendaGeral(lotes)
+    const linhas = lotes.map(linhaDoLote)
+    const total = cria('p', { class: 'total' }, cria('strong', {}, '…'), ' folhas em disseminação')
+    const barraGeral = barra()
+    const lista = cria('ul', { class: 'legenda' }, itensDaLegenda(etapasEmOrdem(legenda, new Map()), true))
+    const nota = cria('p', { class: 'nota' })
+    const geral = cria('section', { class: 'geral', 'aria-busy': 'true' },
+        cria('h2', {}, 'Andamento da produção'),
+        total, barraGeral, lista, nota)
 
-    on('slideChange', async () => {
-        if (!swiper.slides[swiper.previousIndex]) return
-        let previousSlideId = swiper.slides[swiper.previousIndex].getAttribute('id')
-        let currentSlideId = swiper.slides[swiper.activeIndex].getAttribute('id')
-        if (previousSlideId == currentSlideId) return
-        if (previousSlideId || currentSlideId == "section") {
-            let prevProjectName = previousSlideId.split(getSeperatorId())[0]
-            let prevLoteName = previousSlideId.split(getSeperatorId())[1]
-            if (hasSlideData(prevProjectName, prevLoteName)) {
-                unsetChapter()
+    const carrega = async () => {
+        geral.setAttribute('aria-busy', 'true')
+        nota.replaceChildren(`Soma das folhas de ${plural(lotes.length, 'lote', 'lotes')}. A disseminação é a última etapa. No mapa, onde há folhas sobrepostas, aparece a menos avançada.`)
+        const recebidos = (await Promise.all(lotes.map(async (lote, i) => {
+            try {
+                const dados = await carregaLote(lote.nome)
+                linhas[i].mostra(dados)
+                return dados
+            } catch (erro) {
+                console.error(`falha ao carregar ${lote.nome}`, erro)
+                linhas[i].falha()
+                return null
             }
+        }))).filter(Boolean)
+
+        geral.removeAttribute('aria-busy')
+        const faltam = lotes.length - recebidos.length
+        if (faltam) {
+            nota.replaceChildren(
+                recebidos.length
+                    ? `Total parcial: ${faltam === 1 ? '1 lote não carregou' : `${numero(faltam)} lotes não carregaram`}, de ${numero(lotes.length)}. `
+                    : 'Os lotes não carregaram. Verifique a conexão. ',
+                cria('button', { type: 'button', class: 'botao-texto', onclick: () => navega(null) }, 'Tentar de novo'))
         }
-        let currProjectName = currentSlideId.split(getSeperatorId())[0]
-        let currLoteName = currentSlideId.split(getSeperatorId())[1]
-        if (!hasSlideData(currProjectName, currLoteName)) {
-            document.getElementById("legend-icon").style.display = ''
+        if (!recebidos.length) {
+            total.replaceChildren(cria('strong', {}, 'Sem dados'))
+            barraGeral.setAttribute('aria-label', 'Andamento indisponível')
             return
         }
-        if (mobileScreen()) document.getElementById("legend-icon").style.display = 'block'
-        await setCurrentChapter(currentSlideId)
-    });
-
-}
-
-var swiperWidget = new Swiper(".swiper-app", {
-    modules: [plugin],
-    direction: "horizontal",
-    autoplay: {
-        delay: presentationDelay,
-        disableOnInteraction: false
-    },
-    pagination: {
-        el: ".swiper-pagination",
-        clickable: true,
-        dynamicBullets: true,
-    },
-    navigation: {
-        nextEl: '.swiper-button-next',
-        prevEl: '.swiper-button-prev',
-    },
-    freeMode: true
-});
-
-swiperWidget.autoplay.stop()
-
-let buttonProps = getButtonProps(false)
-$("#play-button").html(buttonProps.text);
-$("#play-button").css('background-color', buttonProps.color);
-
-getSlideIndex = (slideId) => {
-    for (let [idx, el] of swiperWidget.slides.entries()) {
-        if (el.getAttribute('id') == slideId) {
-            return idx
-        }
+        const contagem = contaEtapas(recebidos)
+        const etapas = etapasEmOrdem(legenda, contagem)
+        const folhas = etapas.reduce((soma, e) => soma + e.folhas, 0)
+        total.replaceChildren(cria('strong', {}, `${numero(contagem.get(ULTIMA_ETAPA) || 0)} de ${numero(folhas)}`), ' folhas em disseminação')
+        encheBarra(barraGeral, etapas)
+        lista.replaceChildren(...itensDaLegenda(etapas))
     }
+    carrega()
+    return cria('div', { class: 'inicio' }, geral, listaDeLotes(linhas))
 }
 
-const hasSlideIndex = (slideIdx) => {
-    for (let [idx, el] of swiperWidget.slides.entries()) {
-        if (idx == slideIdx) {
-            return true
-        }
+/**
+ * A página inicial mostra as folhas de todos os lotes. Há lotes sobre a mesma área, e a
+ * etapa menos avançada fica por cima e opaca: senão o que está pronto esconderia o que falta.
+ */
+const mapaInicial = async () => {
+    const respostas = await Promise.allSettled(estado.lotes.map(l => carregaLote(l.nome)))
+    const largura = (f) => { const c = extensao([f]); return c ? c[2] - c[0] : 0 }
+    const features = respostas.flatMap((r, i) => r.status === 'rejected' ? [] : r.value.features
+        .map(f => ({ ...f, properties: { ...f.properties, _lote: estado.lotes[i].chave } })))
+    const legenda = legendaGeral(estado.lotes)
+    const avanco = new Map(etapasEmOrdem(legenda, new Map()).map((e, i) => [e.nome, i]))
+    const etapa = (f) => avanco.get(nomeDaEtapa(f.properties)) ?? -1 // etapa fora da legenda não se esconde
+    features.sort((a, b) => etapa(b) - etapa(a) || largura(b) - largura(a))
+    if (!features.length) return null
+    return { lote: { legenda, opaco: true }, dados: { type: 'FeatureCollection', features } }
+}
+
+/* ---------- lote ---------- */
+
+const corpoDoLote = (lote, dados) => {
+    const contagem = contaEtapas([dados])
+    const etapas = etapasEmOrdem(lote.legenda, contagem)
+    const barraDoLote = barra()
+    encheBarra(barraDoLote, etapas)
+    return [
+        cria('section', { class: 'andamento', 'aria-label': 'Andamento do lote' },
+            cria('p', { class: 'total' },
+                cria('strong', {}, `${numero(contagem.get(ULTIMA_ETAPA) || 0)} de ${numero(dados.features.length)}`),
+                dados.features.length === 1 ? ' folha em disseminação' : ' folhas em disseminação'),
+            barraDoLote,
+            cria('ul', { class: 'legenda' }, itensDaLegenda(etapas))),
+        cria('p', { class: 'nota so-consulta' }, 'Escolha uma folha no mapa ou na lista para ver a etapa em que ela está.')
+    ]
+}
+
+/** Zoom em que o nome cabe na largura de todas as folhas do lote (letra de 11,5 px, cerca de 7 px por caractere). */
+const zoomDoRotulo = (dados) => {
+    let zoom = 0
+    for (const feicao of dados.features) {
+        const caixa = extensao([feicao])
+        const nome = String(feicao.properties.identificador ?? '')
+        if (!caixa || !nome) continue
+        const pixels = nome.length * 7 + 10
+        zoom = Math.max(zoom, Math.log2(pixels * 360 / (512 * (caixa[2] - caixa[0]))))
     }
-    return false
+    return Math.min(zoom, 22)
 }
 
-mobileScreen = () => {
-    return window.screen.width <= 960
-}
-
-connectEvents = () => {
-    // First we get the viewport height and we multiple it by 1% to get a value for a vh unit
-    let vh = window.innerHeight * 0.01;
-    // Then we set the value in the --vh custom property to the root of the document
-    document.documentElement.style.setProperty('--vh', `${vh}px`);
-
-    // We listen to the resize event
-    window.addEventListener('resize', () => {
-        // We execute the same script as before
-        let vh = window.innerHeight * 0.01;
-        document.documentElement.style.setProperty('--vh', `${vh}px`);
-    });
-    map.on('load', () => {
-        map.flyTo(INIT_ZOOM)
-        document.getElementById('info').scrollTo(0, 0)
-        /* map.on('mouseup', () => {
-            console.log(map.getZoom())
-            let bounds = map.getBounds()
-            console.log([
-                [bounds._sw.lng, bounds._sw.lat],
-                [bounds._ne.lng, bounds._ne.lat]
-            ])
-        }); */
-    })
-
-    //map.scrollZoom.disable();
-    map.addControl(new maplibregl.NavigationControl());
-
-    document
-        .querySelector('#summary-button')
-        .addEventListener('click', (e) => {
-            e.preventDefault();
-            swiperWidget.slideTo(
-                getSlideIndex('summary'),
-                0
-            );
-        });
-
-    document
-        .querySelectorAll('a')
-        .forEach(el => {
-            if (el.getAttribute('id') && el.getAttribute('id').includes('summary-button')) {
-                return
+const camadas = (lote, dados) => {
+    const cores = etapasEmOrdem(lote.legenda, contaEtapas([dados])).flatMap(e => [e.nome, e.cor])
+    return [
+        {
+            id: 'lote-preenchimento', type: 'fill',
+            paint: {
+                // `match` sem nenhum par é erro no MapLibre
+                'fill-color': cores.length ? ['match', ['to-string', ['get', 'situacao']], ...cores, COR_DESCONHECIDA] : COR_DESCONHECIDA,
+                'fill-opacity': lote.opaco ? 1 : 0.85
             }
-            el.addEventListener('click', (e) => {
-                e.preventDefault();
-                swiperWidget.slideTo(
-                    getSlideIndex(
-                        e.target.getAttribute('id')
-                    ),
-                    0
-                );
-            });
-        })
-
-    var modal = document.getElementById("legend-modal");
-
-    var btn = document.getElementById("legend-icon");
-
-    var span = document.getElementsByClassName("close")[0];
-
-    btn.onclick = () => {
-        showModalLegend(activeSubtitle, activeSubtitleCount)
-        modal.style.display = "block";
-    }
-
-    span.onclick = () => {
-        modal.style.display = "none";
-    }
-
-    window.onclick = (event) => {
-        if (event.target == modal) {
-            modal.style.display = "none";
-        }
-    }
-
-    window.addEventListener('resize', (event) => {
-        if (mobileScreen()) {
-            const legend = document.getElementById('legend');
-            legend.style.display = ''
-            let projectName = swiperWidget.slides[swiperWidget.activeIndex].getAttribute('id').split(getSeperatorId())[0]
-            let loteName = swiperWidget.slides[swiperWidget.activeIndex].getAttribute('id').split(getSeperatorId())[1]
-            if (hasSlideData(projectName, loteName)) {
-                document.getElementById("legend-icon").style.display = 'block'
-            }
-        } else {
-            document.getElementById("legend-icon").style.display = ''
-            modal.style.display = "none"
-            loadLegend(activeSubtitle, activeSubtitleCount)
-        }
-    }, true);
-
-    $('#play-button').on('click', async () => {
-        let currentSlideIndex = swiperWidget.previousIndex
-        let buttonProps = getButtonProps(!autoplay)
-        $("#play-button").html(buttonProps.text);
-        $("#play-button").css('background-color', buttonProps.color);
-        swiperWidget.slideTo(currentSlideIndex);
-        autoplay ? await swiperWidget.autoplay.stop() : await swiperWidget.autoplay.start()
-        autoplay = !autoplay
-
-    });
+        },
+        {
+            id: 'lote-contorno', type: 'line',
+            paint: { 'line-color': '#12302d', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1, 8, 1.2, 11, 2] }
+        },
+        camadaDeTexto(['to-string', ['get', 'identificador']], { minzoom: zoomDoRotulo(dados) })
+    ]
 }
 
-getSubtitleSetting = (legend, name) => {
-    let subtitleSetting = []
-    for (let legendId of legend) {
-        state = SUBTITLE_STATES.find(item => item.id == legendId)
-        if (!state) continue
-        subtitleSetting.push(state.name, state.color)
-    }
-    return subtitleSetting
+const popup = (props, lote) => {
+    const etapa = nomeDaEtapa(props)
+    return cria('div', { class: 'cartao' },
+        cria('h3', {}, nomeDaFolha(props) || 'Folha sem nome'),
+        cria('p', { class: 'cartao-etapa' }, chaveDeCor(corDaEtapa(etapa)), etapa),
+        cria('p', {}, tituloDoLote(estado.lotes.find(l => l.chave === props._lote) || lote)))
 }
 
-getCoverSlide = () => {
-    return $("<div/>", {
-        class: "swiper-slide"
-    }).append(
-        $("<div/>", {})
-            .append(
-                $("<div/>", {
-                    style: "text-align: center;"
-                }).append(
-                    $("<img/>", {
-                        class: "logo",
-                        src: "./images/om.png"
-                    })
-                )
-            )
-            .append(
-                $("<h2/>", {
-                    class: "title",
-                    text: "Projetos"
-                }).append(
-                    $("<div/>", {
-                        class: "linkContainer"
-                    }).append(
-                        $("<a/>", {
-                            href: "https://1cgeo.github.io/produtos/",
-                            target: "_blank",
-                            text: "Clique aqui para visualizar os Produtos já disponíveis.",
-                            class: "link"
-                        }).click(function (e) {
-                            window.open(e.target.href);
-                            return false;
-                        })
-                    )
-                )
-            )
-    )
-}
+/* ---------- busca de folha ---------- */
 
-const getSectionSlide = (name) => {
-    return $("<div/>", {
-        id: 'section',
-        class: "swiper-slide center title"
-    }).append(
-        $("<div/>", {
+const normaliza = (texto) => String(texto).replace(/[\s.-]+/g, '').toLowerCase()
 
-        })
-            .append(
-                $("<h2/>", {
-                    text: name
-                })
-            )
-    )
-}
+const montaBusca = () => {
+    let indice = null
+    let faltam = 0
+    let carga = null
+    let achados = []
+    let ativo = -1
 
-getSeperatorId = () => {
-    return '-0-'
-}
-
-getSummarySlide = () => {
-    let content = $("<div/>", {
-        id: "summary",
-        class: "swiper-slide"
+    const campo = cria('input', {
+        id: 'campo-busca', type: 'text', role: 'combobox', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+        enterkeyhint: 'search', placeholder: 'Buscar folha, como 2965-2-NE',
+        'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'lista-busca'
     })
-    let div = $("<div/>", {
-        class: "description"
-    })
-    div.append(
-        $("<h2/>", {
-            class: "title",
-            text: "Sumário"
+    const lista = cria('ul', { id: 'lista-busca', class: 'busca-lista', role: 'listbox', 'aria-label': 'Folhas encontradas', hidden: true })
+    const recado = cria('div', { class: 'busca-lista busca-nada', hidden: true })
+    const anuncio = cria('p', { class: 'so-leitor', role: 'status' })
+    const quadro = document.getElementById('busca')
+    quadro.append(cria('label', { class: 'so-leitor', for: 'campo-busca' }, 'Buscar folha pelo identificador'), campo, lista, recado, anuncio)
+
+    const marca = (posicao) => {
+        ativo = posicao
+        ;[...lista.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === ativo)))
+        if (ativo < 0) return campo.removeAttribute('aria-activedescendant')
+        campo.setAttribute('aria-activedescendant', lista.children[ativo].id)
+        lista.children[ativo].scrollIntoView({ block: 'nearest' })
+    }
+
+    const fecha = () => {
+        marca(-1)
+        lista.hidden = recado.hidden = true
+        campo.setAttribute('aria-expanded', 'false')
+        anuncio.textContent = ''
+    }
+
+    const escolhe = ({ lote, nome }) => {
+        campo.value = ''
+        achados = []
+        fecha()
+        navega(lote, { folha: nome })
+    }
+
+    const mostraRecado = (texto, ...resto) => {
+        achados = []
+        fecha()
+        recado.replaceChildren(texto, ...resto)
+        recado.hidden = false
+        anuncio.textContent = texto
+    }
+
+    const procura = () => {
+        const termo = normaliza(campo.value)
+        if (!termo) { achados = []; return fecha() }
+        if (!indice) return mostraRecado('Carregando as folhas…')
+
+        const grupos = [[], [], []] // exato, começa com, contém
+        for (const folha of indice) {
+            const posicao = folha.chave.indexOf(termo)
+            if (posicao < 0) continue
+            grupos[folha.chave === termo ? 0 : posicao === 0 ? 1 : 2].push(folha)
+        }
+        const todos = grupos.flat()
+        if (!todos.length) {
+            const digitado = campo.value.trim()
+            return mostraRecado(faltam
+                ? `A folha “${digitado}” não aparece nos lotes que carregaram. ${plural(faltam, 'lote ficou', 'lotes ficaram')} de fora. `
+                : `A folha “${digitado}” não está na produção em andamento. `,
+            cria('a', { href: SITE_DE_PRODUTOS }, 'Procurar no site de Produtos'))
+        }
+
+        achados = todos.slice(0, MAXIMO_NA_BUSCA)
+        recado.hidden = true
+        lista.replaceChildren(...achados.map((folha, i) => cria('li', {
+            id: `achado-${i}`, role: 'option', 'aria-selected': 'false', onclick: () => escolhe(folha)
+        },
+        cria('strong', {}, folha.nome),
+        cria('span', { class: 'achado-lote' }, tituloDoLote(folha.lote)),
+        cria('span', { class: 'lado' }, chaveDeCor(corDaEtapa(folha.etapa)), folha.etapa))))
+        lista.hidden = false
+        campo.setAttribute('aria-expanded', 'true')
+        marca(-1)
+        anuncio.textContent = plural(todos.length, 'folha encontrada', 'folhas encontradas') +
+            (todos.length > achados.length ? `, mostrando as ${achados.length} primeiras` : '')
+    }
+
+    /** Lê todos os lotes no primeiro uso, e de novo se algum tiver falhado. */
+    const carregaIndice = () => {
+        if (carga || (indice && !faltam)) return
+        carga = Promise.allSettled(estado.lotes.map(l => carregaLote(l.nome))).then(respostas => {
+            faltam = respostas.filter(r => r.status === 'rejected').length
+            indice = respostas.flatMap((r, i) => r.status === 'rejected' ? [] : r.value.features
+                .filter(f => nomeDaFolha(f.properties))
+                .map(({ properties }) => ({
+                    lote: estado.lotes[i], nome: nomeDaFolha(properties), chave: normaliza(nomeDaFolha(properties)), etapa: nomeDaEtapa(properties)
+                }))).sort((a, b) => a.chave.localeCompare(b.chave, 'pt-BR', { numeric: true }))
+            carga = null
+            // não refaz a lista de quem já está andando nela
+            if (document.activeElement === campo && ativo < 0) procura()
         })
-    )
-
-    let executed = $("<ul/>", {})
-    let notExecuted = $("<ul/>", {})
-    let projects = getProjectSettings()
-    for (let projectName in projects) {
-        let group = (projects[projectName].executed) ? executed : notExecuted
-        project = $("<li/>", {})
-            .append(
-                $("<h3/>", {
-                    id: `${projectName}${getSeperatorId()}${projects[projectName].lotes[0].name}`,
-                    text: projects[projectName].title
-                })
-            )
-        for (let loteConfig of projects[projectName].lotes) {
-            lote = $("<ol/>", {})
-                .append(
-                    $("<a/>", {
-
-                        href: "#"
-
-                    })
-                        .append(
-                            $("<h3/>", {
-                                id: `${projectName}${getSeperatorId()}${loteConfig.name}`,
-                                text: loteConfig.subtitle
-                            })
-                        )
-                )
-            project.append(lote)
-        }
-        group.append(project)
     }
 
-    let ulMain = $("<ul/>", {})
-
-
-
-    ulMain.append(
-        $("<li/>", {
-            class: "group"
-        }).append(
-            notExecuted
-        )
-    )
-
-    /* ulMain.append(
-        $("<li/>", {
-            class: "group",
-            text: "Executado"
-        }).append(
-            executed
-        )
-    ) */
-
-    div.append(ulMain)
-
-    return content.append(div)
-}
-
-geDefaultSlide = (slideId, title, description, subtitle, loteDescription) => {
-    let content = $("<div/>", {
-        id: slideId,
-        class: "swiper-slide"
+    campo.addEventListener('focus', () => { carregaIndice(); procura() })
+    campo.addEventListener('input', () => { carregaIndice(); procura() })
+    campo.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (lista.hidden && recado.hidden) campo.value = ''
+            return fecha()
+        }
+        if (e.key === 'Enter' && !lista.hidden) {
+            e.preventDefault()
+            return escolhe(achados[Math.max(ativo, 0)])
+        }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+        e.preventDefault()
+        if (lista.hidden) procura()
+        if (lista.hidden) return
+        const passo = e.key === 'ArrowDown' ? 1 : -1
+        marca(ativo < 0 ? (passo > 0 ? 0 : achados.length - 1) : (ativo + passo + achados.length) % achados.length)
     })
-    let div = $("<div/>", {
-        class: "description"
-    })
-    div.append(
-        $("<h2/>", {
-            class: "title",
-            text: title
-        })
-    )
-    if (description) {
-        div.append(
-            $("<h4/>", {
-                text: description
-            })
-        )
-    }
-    if (subtitle) {
-        div.append(
-            $("<h3/>", {
-                class: "subtitle"
-            }).append(
-                $("<b/>", {
-                    text: subtitle
-                })
-            )
-        )
-        div.append(
-            $("<b/>", {
-                text: loteDescription
-            })
-        )
-    }
-    div.append($("<br/>"))
-    return content.append(div)
+    // sem isto o clique tira o foco do campo, e a opção ou o link some antes de receber o clique
+    for (const el of [lista, recado]) el.addEventListener('mousedown', (e) => e.preventDefault())
+    quadro.addEventListener('focusout', (e) => { if (!quadro.contains(e.relatedTarget)) fecha() })
 }
 
-const filterSections = (projects) => {
-    let executed = []
-    let notExecuted = []
-    for (let projectName in projects) {
-        let group = (projects[projectName].executed) ? executed : notExecuted
-        let lotes = []
-        for (let [idx, lote] of projects[projectName].lotes.entries()) {
-            lotes.push({
-                slideId: `${projectName}${getSeperatorId()}${lote.name}`,
-                title: projects[projectName].title,
-                description: projects[projectName].description,
-                subtitle: lote.subtitle,
-                loteDescription: lote.description
-            })
-        }
-        group.push(lotes)
-    }
-    return { executed, notExecuted }
-}
+/* ---------- início ---------- */
 
-const loadSection = (name, sectionSlides) => {
-    $("#slides-content").append(getSectionSlide(name))
-
-    for (let lotes of sectionSlides) {
-        for (var idx = 0; idx < lotes.length; idx++) {
-            let { slideId, title, description, subtitle, loteDescription } = lotes[idx]
-            if (idx == 0) {
-                $("#slides-content").append(
-                    geDefaultSlide(slideId, title, description, subtitle, loteDescription)
-                )
-                continue
-            }
-            $("#slides-content").append(
-                geDefaultSlide(slideId, title, null, subtitle, loteDescription)
-            )
-        }
-    }
-}
-
-loadSlides = () => {
-    $("#slides-content").append(getCoverSlide())
-    $("#slides-content").append(getSummarySlide())
-    let projects = getProjectSettings()
-    let { executed, notExecuted } = filterSections(projects)
-    loadSection("Em Execução", notExecuted)
-    //loadSection("Executado", executed)
-}
-
-stopLoader = () => {
-    document.getElementById("loader").style.display = 'none'
-}
-
-setProjectSettings = async () => {
-    for (let projectName in PROJECTS) {
-        let project = PROJECTS[projectName]
-        for (let lote of project.lotes) {
-            let subtitleSetting = getSubtitleSetting(lote.legend, lote.name)
-            lote.legend = subtitleSetting
-            lote.styles[0].paint['fill-color'] = [
-                'match', ['string', ['get', 'situacao']], ...subtitleSetting, '#AAAAAA'
-            ]
-            let legendCount = await getLegendCount(lote.name)
-            lote.legendCount = legendCount
-        }
-    }
-    sessionStorage.setItem('PROJECTS', JSON.stringify(PROJECTS))
-}
-
-getLegendCount = async (name) => {
-    let count = {}
-    let resp = await fetch(`./data/${name}.geojson`);
-    let data = await resp.json();
-    for (let i = data.features.length; i > 0; i--) {
-        let feature = data.features[i - 1]
-        if (count[feature.properties.situacao] == null) {
-            count[feature.properties.situacao] = 1
-            continue
-        }
-        count[feature.properties.situacao] += 1
-    }
-    return count
-}
-
-getProjectSettings = () => {
-    return JSON.parse(sessionStorage.getItem('PROJECTS'))
-}
-
-const loadQuery = () => {
-    const params = new Proxy(new URLSearchParams(window.location.search), {
-        get: (searchParams, prop) => searchParams.get(prop),
-    });
-    let slideIdx = params.slide
-    if (!hasSlideIndex(slideIdx)) return
-    swiperWidget.slideTo(
-        slideIdx,
-        0
-    );
-
-}
-
-main = async () => {
-    await setProjectSettings()
-    loadSlides()
-    connectEvents()
-    setTimeout(() => {
-        stopLoader()
-        loadQuery()
-    }, 2000)
-}
-
-main()
+iniciaSite({
+    titulo: 'Projetos',
+    nomeDoIndice: 'Todos os lotes',
+    grupoPadrao: 'Em execução',
+    projetos: Object.fromEntries(Object.entries(PROJECTS).filter(([, projeto]) => !projeto.executed)),
+    vistaInicial: INIT_ZOOM,
+    paginaInicial, corpoDoLote, camadas, popup, tituloDoLote, mapaInicial
+})
+montaBusca()
